@@ -362,6 +362,19 @@
   .nx li:hover .nn{text-decoration:underline}
   .nx .nd b{display:block;font-size:.95rem}.nx small{display:block;color:var(--muted);font-size:.74rem}
   .nn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cbl{list-style:none;margin:0;padding:0}
+  .cbl li{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #F1ECDD;cursor:pointer}
+  .cbl li:last-child{border-bottom:0}
+  .cbl li:hover .cbn b{text-decoration:underline}
+  .cbdot{width:10px;height:10px;border-radius:50%;flex:none}
+  .cbn{flex:1;min-width:0}
+  .cbn b{display:block;font-size:.95rem}
+  .cbn small{display:block;color:var(--muted);font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cbwhen{flex:none;width:168px;font-size:.84rem;font-weight:700;text-align:right}
+  .cbv{flex:none;width:92px;text-align:right;font-weight:700;font-size:.9rem}
+  .cbrep{flex:none;width:130px;text-align:right;color:var(--muted);font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media (max-width:760px){.cbrep{display:none}.cbwhen{width:120px}}
+  @media (max-width:560px){.cbv{display:none}}
   .subtabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
   .subtabs button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 16px;font-weight:700;cursor:pointer;color:var(--muted)}
   .subtabs button[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:#fff}
@@ -794,10 +807,11 @@ function viewDetail(){
 }
 
 /* ---------- abas: pedidos, representantes e repasses ---------- */
-const TABS = [['lojas', 'Lojas'], ['live', 'Ao vivo'], ['pedidos', 'Pedidos'], ['leads', 'Carrinhos'], ['fin', 'Financeiro'], ['atend', 'Atendimentos'], ['testes', 'Testes'], ['reps', 'Representantes'], ['repasses', 'Repasses'], ['tum', 'Tum']];
+const TABS = [['lojas', 'Lojas'], ['cobr', 'Cobranças'], ['live', 'Ao vivo'], ['pedidos', 'Pedidos'], ['leads', 'Carrinhos'], ['fin', 'Financeiro'], ['atend', 'Atendimentos'], ['testes', 'Testes'], ['reps', 'Representantes'], ['repasses', 'Repasses'], ['tum', 'Tum']];
 const leadPend = l => !l.converted_at && !l.wa_done_at;
 const badge = k => k === 'leads' ? S.leads.filter(leadPend).length : k === 'pedidos' ? S.orders.filter(o => o.status === 'pago').length
   : k === 'atend' ? S.tickets.filter(t => t.needs_admin && t.status !== 'resolvido').length
+  : k === 'cobr' ? (S.finStores || []).filter(x => fpayer(x) && !x.cancelled_at && (x.status === 'tolerancia' || x.status === 'vencida')).length
   : k === 'repasses' ? ((S.preview && S.preview.items) || []).filter(i => i.pay).length : 0;
 const tabsBar = () => `<div class="tabs" role="tablist">${TABS.map(([k, l]) => { const n = badge(k); return `<button class="tab" role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${l}${n ? `<i>${n}</i>` : ''}</button>`; }).join('')}</div>`;
 function bindTabs(){
@@ -813,7 +827,7 @@ async function loadTab(all){
     jobs.push(rpc('fid_super_cycle_preview').then(r => { if(r && r.items) S.preview = r; }));
     jobs.push(rpc('fid_super_payouts').then(r => { if(r && r.items) S.payouts = r.items; }));
   }
-  if(all || S.tab === 'fin') jobs.push(rpc('fid_super_finance', {p_months:S.finMonths}).then(r => { if(r && r.totals) S.fin = r; })); if(all || S.tab === 'fin') jobs.push(rpc('fid_super_fin_stores').then(r => { if(r && r.items) S.finStores = r.items; }));
+  if(all || S.tab === 'fin') jobs.push(rpc('fid_super_finance', {p_months:S.finMonths}).then(r => { if(r && r.totals) S.fin = r; })); if(all || S.tab === 'fin' || S.tab === 'cobr') jobs.push(rpc('fid_super_fin_stores').then(r => { if(r && r.items) S.finStores = r.items; }));
   if(all || S.tab === 'reps') jobs.push(rpc('fid_super_rep_requests').then(r => { if(r && r.items) S.repReqs = r.items; }));
   if(all || S.tab === 'leads') jobs.push(rpc('fid_super_leads').then(r => { if(r && r.leads) S.leads = r.leads; }));
   if(S.tab === 'live') jobs.push(rpc('fid_super_live').then(r => { if(r && r.online) S.live = r; }));
@@ -838,7 +852,7 @@ function heroTab(title, sub){
   return `<div class="hero slim"><div class="wrap">${navBar('<a class="btn ghost small" href="lojista">Minha loja</a><button class="btn ghost small" id="out">Sair</button>')}${tabsBar()}</div></div>${title ? `<div class="wrap"><div class="ph"><h1>${title}</h1>${sub ? `<span>${sub}</span>` : ''}</div></div>` : ''}`;
 }
 function viewTab(){
-  const v = S.tab === 'pedidos' ? viewOrders() : S.tab === 'atend' ? viewTickets() : S.tab === 'testes' ? viewTrials() : S.tab === 'reps' ? (S.repOpen ? viewRepOpen() : viewReps()) : S.tab === 'tum' ? viewTum() : S.tab === 'fin' ? viewFin() : S.tab === 'live' ? viewLive() : S.tab === 'leads' ? viewLeads() : viewPayouts();
+  const v = S.tab === 'pedidos' ? viewOrders() : S.tab === 'atend' ? viewTickets() : S.tab === 'testes' ? viewTrials() : S.tab === 'reps' ? (S.repOpen ? viewRepOpen() : viewReps()) : S.tab === 'tum' ? viewTum() : S.tab === 'fin' ? viewFin() : S.tab === 'cobr' ? viewCobr() : S.tab === 'live' ? viewLive() : S.tab === 'leads' ? viewLeads() : viewPayouts();
   root.innerHTML = v.html;
   $('#out').onclick = async () => { await sb.auth.signOut(); boot(); };
   bindTabs(); if(v.bind) v.bind(); bindRows(); labelCells();
@@ -849,7 +863,7 @@ function viewTab(){
 const SUB_PRICE = 39.9;
 const KIND_FIN = {sale:['trial', 'Kit'], renewal:['ativa', 'Mensalidade'], refund:['vencida', 'Reembolso']};
 const mLabel = m => { const [y, mo] = m.split('-'); return MES[+mo - 1] + '/' + y; };
-S.finTab = 'geral'; S.fq = ''; S.ff = 'todos'; S.fdBy = 'kit'; S.fFrom = ''; S.fTo = ''; S.fSort = {k:'kit', d:-1};
+S.finTab = 'geral'; S.fq = ''; S.ff = 'todos'; S.fdBy = 'kit'; S.fFrom = ''; S.fTo = ''; S.fSort = {k:'kit', d:-1}; S.cq = '';
 S.tk = 'todas'; S.tq = ''; S.tFrom = ''; S.tTo = '';
 const fpayer = x => !!(x.kit_at || x.renewals_n);
 const fstate = x => x.cancelled_at ? 'cancelou' : (x.status === 'tolerancia' || x.status === 'vencida' || x.status === 'bloqueada') ? 'atraso' : !fpayer(x) ? 'sempag' : x.days_left <= 7 && x.days_left >= 0 ? 'vence7' : 'ok';
@@ -875,6 +889,45 @@ function finRows(){
 function datePresets(from, to){
   const t = todayKey(), m0 = t.slice(0, 8) + '01', P = [['', '', 'Tudo'], [addDays(t, -6), t, '7 dias'], [addDays(t, -29), t, '30 dias'], [m0, t, 'Este mês']];
   return `<div class="seg" role="group" aria-label="Atalhos de período">${P.map(([a, b, l]) => `<button data-dp="${a}|${b}" aria-pressed="${from === a && to === b}">${l}</button>`).join('')}</div>`;
+}
+/* ===== COBRANÇAS: visão enxuta de quem venceu, vai vencer e pagou ===== */
+function cbRow(x, when, cls, val){
+  return `<li data-oid="${x.id}"><span class="cbdot" style="background:${cls}"></span><span class="cbn"><b>${esc(x.name)}</b><small>${esc(x.email || '')}</small></span><span class="cbwhen" style="color:${cls}">${when}</span><span class="cbv">${val != null ? brl(val) : ''}</span><span class="cbrep">${esc(x.rep || x.referred_by || '—')}</span></li>`;
+}
+function cbSection(title, items, empty, render){
+  if(!items.length) return '';
+  return dcard(`${title} <span class="dl" style="font-weight:700">(${items.length})</span>`, `<ul class="cbl">${items.map(render).join('')}</ul>`);
+}
+function viewCobr(){
+  if(!S.finStores) return {html: heroTab('Cobranças', 'Carregando…') + '<div class="wrap pad"></div>', bind(){}};
+  const today = todayKey();
+  const st = S.finStores.filter(fpayer); // só quem já pagou alguma vez (kit ou mensalidade)
+  const overdue = st.filter(x => !x.cancelled_at && (x.status === 'tolerancia' || x.status === 'vencida')).sort((a, b) => a.days_left - b.days_left);
+  const soon = st.filter(x => !x.cancelled_at && x.status === 'ativa' && x.days_left >= 0 && x.days_left <= 7).sort((a, b) => a.days_left - b.days_left);
+  const paidToday = st.filter(x => !x.cancelled_at && (dkey(x.kit_at) === today || (x.last_renewal_at && dkey(x.last_renewal_at) === today)));
+  const cancelled = st.filter(x => x.cancelled_at && x.status !== 'bloqueada').sort((a, b) => a.days_left - b.days_left);
+  const blocked = st.filter(x => x.status === 'bloqueada' && !x.cancelled_at);
+  const q = S.cq.trim().toLowerCase();
+  const search = q ? st.filter(x => [x.name, x.email, x.rep].some(v => (v || '').toLowerCase().includes(q))) : null;
+  const okN = st.length - overdue.length - soon.length - cancelled.length - blocked.length;
+  const body = search ? (search.length ? dcard('Resultado da busca', `<ul class="cbl">${search.map(x => cbRow(x, fmtDate(x.renews_at), '#9AA3B8', x.monthly)).join('')}</ul>`) : '<p class="sub" style="text-align:center;padding:40px">Nenhuma loja encontrada.</p>') : `
+    <div class="kpis">
+      ${kpi('Venceram', overdue.length, overdue.length ? 'cobrar agora' : 'nenhuma em atraso', overdue.length ? 'warn' : '')}
+      ${kpi('Vencem em 7 dias', soon.length, 'de olho na renovação')}
+      ${kpi('Pagaram hoje', paidToday.length, 'kit ou mensalidade')}
+      ${kpi('Em dia', okN, 'ativas, sem pendência')}
+    </div>
+    ${cbSection('🔴 Venceram — cobrar', overdue, null, x => cbRow(x, 'venceu há ' + (-x.days_left) + ' ' + pl(-x.days_left, 'dia', 'dias'), C.bad, x.monthly))}
+    ${cbSection('🟠 Vencem nos próximos 7 dias', soon, null, x => cbRow(x, x.days_left === 0 ? 'vence hoje' : 'vence em ' + x.days_left + ' ' + pl(x.days_left, 'dia', 'dias'), C.amb, x.monthly))}
+    ${cbSection('🟢 Pagaram hoje', paidToday, null, x => { const kit = dkey(x.kit_at) === today; return cbRow(x, kit ? 'comprou o kit hoje' : 'renovou hoje', C.good, kit ? x.kit_amount : x.monthly); })}
+    ${cbSection('⚪ Cancelaram (ainda ativas até o fim do plano)', cancelled, null, x => cbRow(x, 'acesso até ' + fmtDate(x.renews_at), C.mut, null))}
+    ${cbSection('⬛ Bloqueadas por falta de pagamento', blocked, null, x => cbRow(x, 'bloqueada', '#14296B', x.monthly))}
+    ${!overdue.length && !soon.length && !paidToday.length && !cancelled.length && !blocked.length ? '<p class="sub" style="text-align:center;padding:40px">Nada pendente agora — tudo em dia. ✅</p>' : ''}
+  `;
+  return {html: heroTab('Cobranças', 'Quem venceu, quem vai vencer e quem já pagou — sem filtro, sem tabela') + `<div class="wrap pad">
+    <label class="search" style="margin:0 0 16px;max-width:420px">${I0.search}<input type="search" id="cq" placeholder="Buscar uma loja específica" value="${esc(S.cq)}"></label>
+    ${body}</div>`,
+    bind(){ root.querySelectorAll('[data-oid]').forEach(r => r.onclick = () => openStore(r.dataset.oid)); $('#cq').oninput = e => { S.cq = e.target.value; rerender(); }; }};
 }
 function viewFin(){
   const F = S.fin;
