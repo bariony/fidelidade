@@ -363,18 +363,18 @@
   .nx .nd b{display:block;font-size:.95rem}.nx small{display:block;color:var(--muted);font-size:.74rem}
   .nn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cbl{list-style:none;margin:0;padding:0}
-  .cbl li{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #F1ECDD;cursor:pointer}
+  .cbl li{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid #F1ECDD;cursor:pointer}
   .cbl li:last-child{border-bottom:0}
   .cbl li:hover .cbn b{text-decoration:underline}
-  .cbdot{width:10px;height:10px;border-radius:50%;flex:none}
-  .cbn{flex:1;min-width:0}
+  .cbdot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;vertical-align:middle;margin-right:2px}
+  .cbn{flex:1 1 180px;min-width:0}
   .cbn b{display:block;font-size:.95rem}
   .cbn small{display:block;color:var(--muted);font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cbwhen{flex:none;width:168px;font-size:.84rem;font-weight:700;text-align:right}
-  .cbv{flex:none;width:92px;text-align:right;font-weight:700;font-size:.9rem}
+  .cbpay{flex:1 1 180px;min-width:0;font-size:.84rem;color:#3D4C80}
+  .cbwhen{flex:none;width:190px;font-size:.84rem;font-weight:700;text-align:right}
   .cbrep{flex:none;width:130px;text-align:right;color:var(--muted);font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  @media (max-width:760px){.cbrep{display:none}.cbwhen{width:120px}}
-  @media (max-width:560px){.cbv{display:none}}
+  @media (max-width:900px){.cbrep{display:none}}
+  @media (max-width:680px){.cbpay{display:none}.cbwhen{width:150px}}
   .subtabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
   .subtabs button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 16px;font-weight:700;cursor:pointer;color:var(--muted)}
   .subtabs button[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:#fff}
@@ -890,41 +890,62 @@ function datePresets(from, to){
   const t = todayKey(), m0 = t.slice(0, 8) + '01', P = [['', '', 'Tudo'], [addDays(t, -6), t, '7 dias'], [addDays(t, -29), t, '30 dias'], [m0, t, 'Este mês']];
   return `<div class="seg" role="group" aria-label="Atalhos de período">${P.map(([a, b, l]) => `<button data-dp="${a}|${b}" aria-pressed="${from === a && to === b}">${l}</button>`).join('')}</div>`;
 }
-/* ===== COBRANÇAS: visão enxuta de quem venceu, vai vencer e pagou ===== */
-function cbRow(x, when, cls, val){
-  return `<li data-oid="${x.id}"><span class="cbdot" style="background:${cls}"></span><span class="cbn"><b>${esc(x.name)}</b><small>${esc(x.email || '')}</small></span><span class="cbwhen" style="color:${cls}">${when}</span><span class="cbv">${val != null ? brl(val) : ''}</span><span class="cbrep">${esc(x.rep || x.referred_by || '—')}</span></li>`;
+/* ===== COBRANÇAS: panorama completo da base paga — quem pagou, quando, e quando vence ===== */
+const cbDot = c => `<i class="cbdot" style="background:${c}"></i>`;
+function cbLastPay(x){
+  if(x.last_renewal_at) return {d:dkey(x.last_renewal_at), v:+x.monthly, lbl:'mensalidade'};
+  if(x.kit_at) return {d:dkey(x.kit_at), v:+x.kit_amount, lbl:'kit'};
+  return null;
 }
-function cbSection(title, items, empty, render){
+function cbDueText(x){
+  if(x.status === 'bloqueada') return {t:'bloqueada', c:'#14296B'};
+  if(x.cancelled_at) return {t:'não renova · acesso até ' + fmtDate(x.renews_at), c:C.mut};
+  const n = x.days_left;
+  if(n < 0) return {t:'venceu há ' + (-n) + ' ' + pl(-n, 'dia', 'dias'), c:C.bad};
+  if(n === 0) return {t:'vence hoje', c:C.amb};
+  if(n <= 7) return {t:'vence em ' + n + ' ' + pl(n, 'dia', 'dias'), c:C.amb};
+  return {t:'vence em ' + fmtDate(x.renews_at), c:C.good};
+}
+function cbRow(x, today){
+  const pay = cbLastPay(x), due = cbDueText(x), hoje = pay && pay.d === today;
+  const dotC = x.status === 'bloqueada' ? '#14296B' : x.cancelled_at ? C.mut : (x.status === 'tolerancia' || x.status === 'vencida') ? C.bad : (x.days_left >= 0 && x.days_left <= 7 && x.status === 'ativa') ? C.amb : C.good;
+  return `<li data-oid="${x.id}">${cbDot(dotC)}<span class="cbn"><b>${esc(x.name)}</b><small>${esc(x.email || '')}</small></span>
+    <span class="cbpay">${pay ? `pagou <b>${fmtDate(pay.d)}</b> <span class="dl">(${brl(pay.v)}${hoje ? ' · hoje' : ''})</span>` : '<span class="dl">nunca pagou</span>'}</span>
+    <span class="cbwhen" style="color:${due.c}">${due.t}</span>
+    <span class="cbrep">${esc(x.rep || x.referred_by || '—')}</span></li>`;
+}
+function cbSection(title, color, items, today){
   if(!items.length) return '';
-  return dcard(`${title} <span class="dl" style="font-weight:700">(${items.length})</span>`, `<ul class="cbl">${items.map(render).join('')}</ul>`);
+  return dcard(`${cbDot(color)} ${title} <span class="dl" style="font-weight:700">(${items.length})</span>`, `<ul class="cbl">${items.map(x => cbRow(x, today)).join('')}</ul>`);
 }
 function viewCobr(){
   if(!S.finStores) return {html: heroTab('Cobranças', 'Carregando…') + '<div class="wrap pad"></div>', bind(){}};
   const today = todayKey();
-  const st = S.finStores.filter(fpayer); // só quem já pagou alguma vez (kit ou mensalidade)
-  const overdue = st.filter(x => !x.cancelled_at && (x.status === 'tolerancia' || x.status === 'vencida')).sort((a, b) => a.days_left - b.days_left);
-  const soon = st.filter(x => !x.cancelled_at && x.status === 'ativa' && x.days_left >= 0 && x.days_left <= 7).sort((a, b) => a.days_left - b.days_left);
-  const paidToday = st.filter(x => !x.cancelled_at && (dkey(x.kit_at) === today || (x.last_renewal_at && dkey(x.last_renewal_at) === today)));
-  const cancelled = st.filter(x => x.cancelled_at && x.status !== 'bloqueada').sort((a, b) => a.days_left - b.days_left);
-  const blocked = st.filter(x => x.status === 'bloqueada' && !x.cancelled_at);
+  const st = S.finStores.filter(fpayer); // panorama de quem já pagou ao menos uma vez (kit ou mensalidade)
   const q = S.cq.trim().toLowerCase();
-  const search = q ? st.filter(x => [x.name, x.email, x.rep].some(v => (v || '').toLowerCase().includes(q))) : null;
-  const okN = st.length - overdue.length - soon.length - cancelled.length - blocked.length;
-  const body = search ? (search.length ? dcard('Resultado da busca', `<ul class="cbl">${search.map(x => cbRow(x, fmtDate(x.renews_at), '#9AA3B8', x.monthly)).join('')}</ul>`) : '<p class="sub" style="text-align:center;padding:40px">Nenhuma loja encontrada.</p>') : `
+  const base = q ? st.filter(x => [x.name, x.email, x.rep].some(v => (v || '').toLowerCase().includes(q))) : st;
+  const overdue = base.filter(x => !x.cancelled_at && x.status !== 'bloqueada' && (x.status === 'tolerancia' || x.status === 'vencida')).sort((a, b) => a.days_left - b.days_left);
+  const soon = base.filter(x => !x.cancelled_at && x.status === 'ativa' && x.days_left >= 0 && x.days_left <= 7).sort((a, b) => a.days_left - b.days_left);
+  const okAtivas = base.filter(x => !x.cancelled_at && x.status === 'ativa' && x.days_left > 7).sort((a, b) => a.days_left - b.days_left);
+  const trial = base.filter(x => !x.cancelled_at && x.status === 'trial').sort((a, b) => a.days_left - b.days_left);
+  const cancelled = base.filter(x => x.cancelled_at && x.status !== 'bloqueada').sort((a, b) => a.days_left - b.days_left);
+  const blocked = base.filter(x => x.status === 'bloqueada');
+  const paidTodayN = base.filter(x => { const p = cbLastPay(x); return p && p.d === today; }).length;
+  const body = base.length ? `
     <div class="kpis">
       ${kpi('Venceram', overdue.length, overdue.length ? 'cobrar agora' : 'nenhuma em atraso', overdue.length ? 'warn' : '')}
       ${kpi('Vencem em 7 dias', soon.length, 'de olho na renovação')}
-      ${kpi('Pagaram hoje', paidToday.length, 'kit ou mensalidade')}
-      ${kpi('Em dia', okN, 'ativas, sem pendência')}
+      ${kpi('Pagaram hoje', paidTodayN, 'kit ou mensalidade')}
+      ${kpi('Ativas em dia', okAtivas.length, 'base paga, sem pendência')}
     </div>
-    ${cbSection('🔴 Venceram — cobrar', overdue, null, x => cbRow(x, 'venceu há ' + (-x.days_left) + ' ' + pl(-x.days_left, 'dia', 'dias'), C.bad, x.monthly))}
-    ${cbSection('🟠 Vencem nos próximos 7 dias', soon, null, x => cbRow(x, x.days_left === 0 ? 'vence hoje' : 'vence em ' + x.days_left + ' ' + pl(x.days_left, 'dia', 'dias'), C.amb, x.monthly))}
-    ${cbSection('🟢 Pagaram hoje', paidToday, null, x => { const kit = dkey(x.kit_at) === today; return cbRow(x, kit ? 'comprou o kit hoje' : 'renovou hoje', C.good, kit ? x.kit_amount : x.monthly); })}
-    ${cbSection('⚪ Cancelaram (ainda ativas até o fim do plano)', cancelled, null, x => cbRow(x, 'acesso até ' + fmtDate(x.renews_at), C.mut, null))}
-    ${cbSection('⬛ Bloqueadas por falta de pagamento', blocked, null, x => cbRow(x, 'bloqueada', '#14296B', x.monthly))}
-    ${!overdue.length && !soon.length && !paidToday.length && !cancelled.length && !blocked.length ? '<p class="sub" style="text-align:center;padding:40px">Nada pendente agora — tudo em dia. ✅</p>' : ''}
-  `;
-  return {html: heroTab('Cobranças', 'Quem venceu, quem vai vencer e quem já pagou — sem filtro, sem tabela') + `<div class="wrap pad">
+    ${cbSection('Venceram — cobrar', C.bad, overdue, today)}
+    ${cbSection('Vencem nos próximos 7 dias', C.amb, soon, today)}
+    ${cbSection('Ativas em dia', C.good, okAtivas, today)}
+    ${cbSection('Em teste (sem mensalidade ainda)', C.kit, trial, today)}
+    ${cbSection('Cancelaram (acesso até o fim do plano pago)', C.mut, cancelled, today)}
+    ${cbSection('Bloqueadas por falta de pagamento', '#14296B', blocked, today)}
+  ` : '<p class="sub" style="text-align:center;padding:40px">Nenhuma loja encontrada.</p>';
+  return {html: heroTab('Cobranças', 'Toda a base paga, numa lista só: quem pagou, quando, e quando vence') + `<div class="wrap pad">
     <label class="search" style="margin:0 0 16px;max-width:420px">${I0.search}<input type="search" id="cq" placeholder="Buscar uma loja específica" value="${esc(S.cq)}"></label>
     ${body}</div>`,
     bind(){ root.querySelectorAll('[data-oid]').forEach(r => r.onclick = () => openStore(r.dataset.oid)); $('#cq').oninput = e => { S.cq = e.target.value; rerender(); }; }};
